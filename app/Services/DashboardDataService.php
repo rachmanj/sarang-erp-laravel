@@ -27,24 +27,29 @@ use Illuminate\Support\Facades\Schema;
 
 class DashboardDataService
 {
-    private const CACHE_KEY = 'dashboard:data:global:v5';
+    private const CACHE_KEY = 'dashboard:data:global:v6';
 
     private const CACHE_TTL = 300;
 
-    public function getDashboardData(bool $refresh = false): array
+    public function getDashboardData(bool $refresh = false, ?int $companyEntityId = null): array
     {
-        if ($refresh) {
-            Cache::forget(self::CACHE_KEY);
+        $cacheKey = self::CACHE_KEY;
+        if ($companyEntityId !== null) {
+            $cacheKey .= ':e'.$companyEntityId;
         }
 
-        return Cache::remember(self::CACHE_KEY, self::CACHE_TTL, function () {
+        if ($refresh) {
+            Cache::forget($cacheKey);
+        }
+
+        return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($companyEntityId) {
             return [
                 'meta' => [
                     'generated_at' => now()->toIso8601String(),
                     'cache_ttl_seconds' => self::CACHE_TTL,
                 ],
                 'kpis' => $this->buildKpis(),
-                'finance' => $this->buildFinanceSnapshot(),
+                'finance' => $this->buildFinanceSnapshot($companyEntityId),
                 'sales_procurement' => $this->buildSalesAndProcurementSnapshot(),
                 'inventory' => $this->buildInventorySnapshot(),
                 'assets' => $this->buildAssetSnapshot(),
@@ -80,17 +85,45 @@ class DashboardDataService
         ];
     }
 
-    private function buildFinanceSnapshot(): array
+    private function buildFinanceSnapshot(?int $companyEntityId = null): array
     {
-        $arInvoices = SalesInvoice::where('closure_status', 'open')
-            ->get(['due_date', 'date', 'total_amount']);
-        $apInvoices = PurchaseInvoice::where('closure_status', 'open')
-            ->get(['due_date', 'date', 'total_amount']);
+        $arDocuments = $this->fetchOpenPostedInvoicesWithRemaining('sales_invoices', 'sales_receipt_allocations', $companyEntityId);
+        $apDocuments = $this->fetchOpenPostedInvoicesWithRemaining('purchase_invoices', 'purchase_payment_allocations', $companyEntityId);
 
         return [
-            'ar_aging' => $this->calculateAgingBuckets($arInvoices),
-            'ap_aging' => $this->calculateAgingBuckets($apInvoices),
+            'ar_aging' => $this->calculateAgingBuckets($arDocuments),
+            'ap_aging' => $this->calculateAgingBuckets($apDocuments),
         ];
+    }
+
+    private function fetchOpenPostedInvoicesWithRemaining(string $invoiceTable, string $allocationTable, ?int $companyEntityId): Collection
+    {
+        $allocationSub = DB::table($allocationTable)
+            ->select('invoice_id', DB::raw('COALESCE(SUM(amount), 0) as allocated_amount'))
+            ->groupBy('invoice_id');
+
+        $query = DB::table("{$invoiceTable} as inv")
+            ->leftJoinSub($allocationSub, 'alloc', 'alloc.invoice_id', '=', 'inv.id')
+            ->where('inv.closure_status', 'open')
+            ->where('inv.status', 'posted')
+            ->whereRaw('inv.total_amount - COALESCE(alloc.allocated_amount, 0) > 0.005')
+            ->select(
+                'inv.due_date',
+                'inv.date',
+                DB::raw('inv.total_amount - COALESCE(alloc.allocated_amount, 0) as remaining')
+            );
+
+        if ($companyEntityId !== null) {
+            $query->where('inv.company_entity_id', $companyEntityId);
+        }
+
+        return $query->get()->map(static function ($row) {
+            return (object) [
+                'due_date' => $row->due_date,
+                'date' => $row->date,
+                'remaining' => (float) $row->remaining,
+            ];
+        });
     }
 
     private function buildSalesAndProcurementSnapshot(): array
@@ -335,27 +368,31 @@ class DashboardDataService
     private function calculateAgingBuckets(Collection $documents): array
     {
         $buckets = [
+            'not_due' => 0.0,
             '0_30' => 0.0,
             '31_60' => 0.0,
             '61_90' => 0.0,
             '90_plus' => 0.0,
+            'total' => 0.0,
+            'count' => 0,
         ];
 
-        $today = Carbon::today();
+        $today = Carbon::today()->startOfDay();
 
         foreach ($documents as $document) {
-            $amount = (float) ($document->total_amount ?? 0);
-            $dueDate = $document->due_date ? Carbon::parse($document->due_date) : Carbon::parse($document->date);
+            $amount = (float) ($document->remaining ?? $document->total_amount ?? 0);
+            $buckets['total'] += $amount;
+            $buckets['count']++;
 
-            if (! $dueDate) {
-                $buckets['0_30'] += $amount;
-
-                continue;
-            }
+            $dueDate = $document->due_date
+                ? Carbon::parse($document->due_date)->startOfDay()
+                : Carbon::parse($document->date)->startOfDay();
 
             $daysPastDue = $dueDate->diffInDays($today, false);
 
-            if ($daysPastDue <= 30) {
+            if ($daysPastDue <= 0) {
+                $buckets['not_due'] += $amount;
+            } elseif ($daysPastDue <= 30) {
                 $buckets['0_30'] += $amount;
             } elseif ($daysPastDue <= 60) {
                 $buckets['31_60'] += $amount;

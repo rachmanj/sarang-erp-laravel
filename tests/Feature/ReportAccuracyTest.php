@@ -208,7 +208,7 @@ class ReportAccuracyTest extends TestCase
 
     public function test_dashboard_cash_on_hand_matches_configured_petty_cash_account(): void
     {
-        Cache::forget('dashboard:data:global:v5');
+        Cache::forget('dashboard:data:global:v6');
         $date = now()->toDateString();
         $expected = $this->reports->balanceSheetDisplayTotalForPrefixes(
             $date,

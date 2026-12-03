@@ -78,34 +78,53 @@
     <div class="row">
         <div class="col-xl-12">
             <div class="card card-outline card-primary">
-                <div class="card-header">
-                    <h3 class="card-title"><i class="fas fa-balance-scale-left mr-2"></i>Receivables vs Payables Aging</h3>
+                <div class="card-header d-flex justify-content-between align-items-center flex-wrap">
+                    <h3 class="card-title mb-0"><i class="fas fa-balance-scale-left mr-2"></i>Receivables vs Payables Aging</h3>
+                    <form method="GET" action="{{ route('dashboard') }}" class="form-inline mb-0 mt-2 mt-md-0">
+                        <select name="entity_id" class="form-control form-control-sm" onchange="this.form.submit()">
+                            <option value="" @selected(empty($selectedEntityId))>Semua entitas</option>
+                            @foreach ($companyEntities as $entity)
+                                <option value="{{ $entity->id }}" @selected((int) $selectedEntityId === (int) $entity->id)>
+                                    {{ $entity->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </form>
                 </div>
                 <div class="card-body">
                     <div class="row">
                         <div class="col-md-6">
                             <h6 class="text-muted text-uppercase font-weight-bold">Accounts Receivable</h6>
                             <ul class="list-unstyled mb-0">
-                                @foreach (['0_30' => '0-30', '31_60' => '31-60', '61_90' => '61-90', '90_plus' => '90+'] as $bucketKey => $label)
+                                @foreach (['not_due' => 'Belum jatuh tempo', '0_30' => '1–30 hari', '31_60' => '31–60 hari', '61_90' => '61–90 hari', '90_plus' => '> 90 hari'] as $bucketKey => $label)
                                     <li class="d-flex justify-content-between py-1">
-                                        <span>{{ $label }} hari</span>
+                                        <span>{{ $label }}</span>
                                         <span>Rp {{ number_format(data_get($finance, "ar_aging.$bucketKey", 0), 0, ',', '.') }}</span>
                                     </li>
                                 @endforeach
+                                <li class="d-flex justify-content-between py-2 font-weight-bold border-top mt-1">
+                                    <span>Total sisa</span>
+                                    <span>Rp {{ number_format(data_get($finance, 'ar_aging.total', 0), 0, ',', '.') }}</span>
+                                </li>
                             </ul>
                         </div>
                         <div class="col-md-6">
                             <h6 class="text-muted text-uppercase font-weight-bold">Accounts Payable</h6>
                             <ul class="list-unstyled mb-0">
-                                @foreach (['0_30' => '0-30', '31_60' => '31-60', '61_90' => '61-90', '90_plus' => '90+'] as $bucketKey => $label)
+                                @foreach (['not_due' => 'Belum jatuh tempo', '0_30' => '1–30 hari', '31_60' => '31–60 hari', '61_90' => '61–90 hari', '90_plus' => '> 90 hari'] as $bucketKey => $label)
                                     <li class="d-flex justify-content-between py-1">
-                                        <span>{{ $label }} hari</span>
+                                        <span>{{ $label }}</span>
                                         <span>Rp {{ number_format(data_get($finance, "ap_aging.$bucketKey", 0), 0, ',', '.') }}</span>
                                     </li>
                                 @endforeach
+                                <li class="d-flex justify-content-between py-2 font-weight-bold border-top mt-1">
+                                    <span>Total sisa</span>
+                                    <span>Rp {{ number_format(data_get($finance, 'ap_aging.total', 0), 0, ',', '.') }}</span>
+                                </li>
                             </ul>
                         </div>
                     </div>
+                    <p class="text-muted small mb-0 mt-2">Sisa tagihan setelah pembayaran teralokasi; hanya dokumen posted.</p>
                 </div>
             </div>
         </div>
