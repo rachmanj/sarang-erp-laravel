@@ -196,6 +196,8 @@
                                         <div class="form-group row mb-2">
                                             <label class="col-sm-3 col-form-label">Terms (days)</label>
                                             <div class="col-sm-9">
+                                                <input type="hidden" name="terms_source" id="terms_source"
+                                                    value="{{ old('terms_source', 'auto') }}">
                                                 <input type="number" min="0" name="terms_days"
                                                     value="{{ old('terms_days', 30) }}"
                                                     class="form-control form-control-sm">
@@ -828,77 +830,53 @@
                 }
             });
 
-            // Populate due_date from business partner TOP when business partner is selected
-            $('select[name="business_partner_id"]').on('change', function() {
-                const businessPartnerId = $(this).val();
+            function applyCustomerTerms(force) {
+                const businessPartnerId = $('select[name="business_partner_id"]').val();
                 const invoiceDate = $('input[name="date"]').val();
-                
-                if (businessPartnerId && invoiceDate) {
-                    $.ajax({
-                        url: '{{ route("business_partners.payment_terms", ["businessPartner" => "ID_PLACEHOLDER"]) }}'.replace('ID_PLACEHOLDER', businessPartnerId),
-                        method: 'GET',
-                        success: function(response) {
-                            if (response.success && response.payment_terms_days !== undefined) {
-                                const termsDays = response.payment_terms_days;
-                                
-                                // Calculate due date: invoice date + payment terms days
-                                const dateObj = new Date(invoiceDate);
-                                dateObj.setDate(dateObj.getDate() + termsDays);
-                                
-                                // Format as YYYY-MM-DD
-                                const dueDate = dateObj.toISOString().split('T')[0];
-                                
-                                // Only set if due_date is empty (to allow manual override)
-                                if (!$('input[name="due_date"]').val()) {
-                                    $('input[name="due_date"]').val(dueDate);
-                                }
-                                
-                                // Also update terms_days field
-                                $('input[name="terms_days"]').val(termsDays);
-                            }
-                        },
-                        error: function() {
-                            // Silently fail - user can manually enter due date
-                        }
-                    });
+
+                if (!businessPartnerId || !invoiceDate) {
+                    return;
                 }
+
+                $.ajax({
+                    url: '{{ route("business_partners.payment_terms", ["businessPartner" => "ID_PLACEHOLDER"]) }}'.replace('ID_PLACEHOLDER', businessPartnerId),
+                    method: 'GET',
+                    success: function(response) {
+                        if (response.success && response.payment_terms_days !== undefined) {
+                            const termsDays = response.payment_terms_days;
+                            const dateObj = new Date(invoiceDate);
+                            dateObj.setDate(dateObj.getDate() + termsDays);
+                            const dueDate = dateObj.toISOString().split('T')[0];
+
+                            if (force || !$('input[name="due_date"]').val()) {
+                                $('input[name="due_date"]').val(dueDate);
+                            }
+                            $('input[name="terms_days"]').val(termsDays);
+                            $('#terms_source').val('auto');
+                        }
+                    },
+                    error: function() {
+                        // Silently fail - user can manually enter due date
+                    }
+                });
+            }
+
+            $('select[name="business_partner_id"]').on('change', function() {
+                applyCustomerTerms(false);
             });
 
-            // Update due_date when invoice date changes (if business partner is selected)
             $('input[name="date"]').on('change', function() {
-                const businessPartnerId = $('select[name="business_partner_id"]').val();
-                const invoiceDate = $(this).val();
-                
-                if (businessPartnerId && invoiceDate) {
-                    $.ajax({
-                        url: '{{ route("business_partners.payment_terms", ["businessPartner" => "ID_PLACEHOLDER"]) }}'.replace('ID_PLACEHOLDER', businessPartnerId),
-                        method: 'GET',
-                        success: function(response) {
-                            if (response.success && response.payment_terms_days !== undefined) {
-                                const termsDays = response.payment_terms_days;
-                                
-                                // Calculate due date: invoice date + payment terms days
-                                const dateObj = new Date(invoiceDate);
-                                dateObj.setDate(dateObj.getDate() + termsDays);
-                                
-                                // Format as YYYY-MM-DD
-                                const dueDate = dateObj.toISOString().split('T')[0];
-                                
-                                // Only set if due_date is empty (to allow manual override)
-                                if (!$('input[name="due_date"]').val()) {
-                                    $('input[name="due_date"]').val(dueDate);
-                                }
-                                
-                                // Also update terms_days field
-                                $('input[name="terms_days"]').val(termsDays);
-                            }
-                        },
-                        error: function() {
-                            // Silently fail - user can manually enter due date
-                        }
-                    });
-                }
+                applyCustomerTerms(false);
             });
+
+            $('input[name="terms_days"], input[name="due_date"]').on('input change', function() {
+                $('#terms_source').val('manual');
+            });
+
+            const initialBusinessPartnerId = $('select[name="business_partner_id"]').val();
+            if (initialBusinessPartnerId) {
+                applyCustomerTerms(!$('input[name="due_date"]').val());
+            }
 
             // Remove line
             $(document).on('click', '.rm', function() {

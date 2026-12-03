@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\HandlesDocumentDeletion;
 use App\Http\Controllers\Controller;
 use App\Models\Accounting\SalesInvoice;
 use App\Models\Accounting\SalesInvoiceLine;
+use App\Models\BusinessPartner;
 use App\Models\CompanyEntity;
 use App\Models\DeliveryOrder;
 use App\Models\DeliveryOrderLine;
@@ -572,6 +573,17 @@ class SalesInvoiceController extends Controller
             ? DeliveryOrder::with(['lines.inventoryItem'])->whereIn('id', $deliveryOrderIds)->get()
             : collect();
 
+        $doCustomerId = null;
+        if ($deliveryOrders->isNotEmpty()) {
+            $uniqueCustomerIds = $deliveryOrders->pluck('business_partner_id')->unique()->filter();
+            if ($uniqueCustomerIds->count() > 1) {
+                return redirect()->route('sales-invoices.create')
+                    ->withInput()
+                    ->with('error', 'All selected delivery orders must have the same customer.');
+            }
+            $doCustomerId = $deliveryOrders->first()->business_partner_id;
+        }
+
         if ($deliveryOrders->isNotEmpty()) {
             $alreadyInvoiced = DB::table('delivery_order_sales_invoice')
                 ->whereIn('delivery_order_id', $deliveryOrderIds)
@@ -596,7 +608,7 @@ class SalesInvoiceController extends Controller
             $deliveryOrders->first() ?? $salesOrder ?? $salesQuotation
         );
 
-        return DB::transaction(function () use ($data, $request, $salesOrder, $deliveryOrders, $salesQuotation, $entity, $isDirectSale) {
+        return DB::transaction(function () use ($data, $request, $salesOrder, $deliveryOrders, $salesQuotation, $entity, $isDirectSale, $doCustomerId) {
             $baseCurrencyId = (int) (DB::table('currencies')->where('code', 'IDR')->value('id')
                 ?: DB::table('currencies')->where('is_base_currency', 1)->value('id'));
             if ($baseCurrencyId < 1) {
@@ -606,7 +618,7 @@ class SalesInvoiceController extends Controller
             $invoice = SalesInvoice::create([
                 'invoice_no' => null,
                 'date' => $data['date'],
-                'business_partner_id' => $data['business_partner_id'],
+                'business_partner_id' => $doCustomerId ?? $data['business_partner_id'],
                 'business_partner_project_id' => $data['business_partner_project_id'] ?? $deliveryOrders->first()?->business_partner_project_id,
                 'sales_order_id' => $request->input('sales_order_id'),
                 'is_opening_balance' => $request->boolean('is_opening_balance', false),
@@ -702,8 +714,17 @@ class SalesInvoiceController extends Controller
             );
             $netTotal = round($total - $headerDisc, 2);
 
+            $manualTerms = $request->input('terms_source') === 'manual' || $request->boolean('terms_override');
             $termsDays = (int) ($request->input('terms_days') ?? 0);
-            $dueDate = $termsDays > 0 ? date('Y-m-d', strtotime($data['date'].' +'.$termsDays.' days')) : null;
+            if ($deliveryOrders->isNotEmpty() && ! $manualTerms) {
+                $customer = BusinessPartner::find($doCustomerId);
+                $termsDays = $customer ? $customer->getPaymentTermsDays() : $termsDays;
+            }
+            if ($manualTerms && $request->filled('due_date')) {
+                $dueDate = $request->input('due_date');
+            } else {
+                $dueDate = $termsDays > 0 ? date('Y-m-d', strtotime($data['date'].' +'.$termsDays.' days')) : null;
+            }
             $invoice->update([
                 'total_amount' => $netTotal,
                 'discount_amount' => $headerDisc,
