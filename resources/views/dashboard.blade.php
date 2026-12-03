@@ -99,12 +99,18 @@
                                 @foreach (['not_due' => 'Belum jatuh tempo', '0_30' => '1–30 hari', '31_60' => '31–60 hari', '61_90' => '61–90 hari', '90_plus' => '> 90 hari'] as $bucketKey => $label)
                                     <li class="d-flex justify-content-between py-1">
                                         <span>{{ $label }}</span>
-                                        <span>Rp {{ number_format(data_get($finance, "ar_aging.$bucketKey", 0), 0, ',', '.') }}</span>
+                                        <a href="{{ route('reports.aging-documents', array_filter(['type' => 'ar', 'bucket' => $bucketKey, 'entity_id' => $selectedEntityId])) }}"
+                                            class="text-dark" title="Lihat daftar dokumen">
+                                            Rp {{ number_format(data_get($finance, "ar_aging.$bucketKey", 0), 0, ',', '.') }}
+                                        </a>
                                     </li>
                                 @endforeach
                                 <li class="d-flex justify-content-between py-2 font-weight-bold border-top mt-1">
                                     <span>Total sisa</span>
-                                    <span>Rp {{ number_format(data_get($finance, 'ar_aging.total', 0), 0, ',', '.') }}</span>
+                                    <a href="{{ route('reports.aging-documents', array_filter(['type' => 'ar', 'bucket' => 'all', 'entity_id' => $selectedEntityId])) }}"
+                                        class="text-dark font-weight-bold" title="Lihat daftar dokumen">
+                                        Rp {{ number_format(data_get($finance, 'ar_aging.total', 0), 0, ',', '.') }}
+                                    </a>
                                 </li>
                             </ul>
                         </div>
@@ -114,12 +120,18 @@
                                 @foreach (['not_due' => 'Belum jatuh tempo', '0_30' => '1–30 hari', '31_60' => '31–60 hari', '61_90' => '61–90 hari', '90_plus' => '> 90 hari'] as $bucketKey => $label)
                                     <li class="d-flex justify-content-between py-1">
                                         <span>{{ $label }}</span>
-                                        <span>Rp {{ number_format(data_get($finance, "ap_aging.$bucketKey", 0), 0, ',', '.') }}</span>
+                                        <a href="{{ route('reports.aging-documents', array_filter(['type' => 'ap', 'bucket' => $bucketKey, 'entity_id' => $selectedEntityId])) }}"
+                                            class="text-dark" title="Lihat daftar dokumen">
+                                            Rp {{ number_format(data_get($finance, "ap_aging.$bucketKey", 0), 0, ',', '.') }}
+                                        </a>
                                     </li>
                                 @endforeach
                                 <li class="d-flex justify-content-between py-2 font-weight-bold border-top mt-1">
                                     <span>Total sisa</span>
-                                    <span>Rp {{ number_format(data_get($finance, 'ap_aging.total', 0), 0, ',', '.') }}</span>
+                                    <a href="{{ route('reports.aging-documents', array_filter(['type' => 'ap', 'bucket' => 'all', 'entity_id' => $selectedEntityId])) }}"
+                                        class="text-dark font-weight-bold" title="Lihat daftar dokumen">
+                                        Rp {{ number_format(data_get($finance, 'ap_aging.total', 0), 0, ',', '.') }}
+                                    </a>
                                 </li>
                             </ul>
                         </div>

@@ -47,6 +47,7 @@ Include relevant context in brackets to help with future AI-assisted coding:
 
 ## Recently Completed
 
+-   `[done] P1: CLK-209 Dashboard aging drill-down [AgingQuery shared remaining+bucket SQL; reports.aging-documents list/CSV; dashboard card amounts linked; AgingDocumentsTest + DashboardAgingTest] (completed: 2026-12-03)`
 -   `[done] P1: AR/AP payment rounding tolerance [Sales Receipt + Purchase Payment: rounding_amount/rounding_account_id columns; PaymentRoundingService; 7.1.4 Selisih Pembulatan COA + ERP parameters (rounding_account_id, sales_receipt_rounding_tolerance, purchase_payment_rounding_tolerance default 999999); journal builders post settle + rounding line; create/edit UI rounding account selector; cent-based invoice closure forceFill; SalesReceiptRoundingTest + PurchasePaymentRoundingTest; docs architecture/decisions/MEMORY] (completed: 2026-08-06)`
 -   `[done] P2: Journal detail view [journals.show with lines, totals, source-document link via JournalSourceUrlResolver; View action on Journals index; JournalLine relations; JournalShowTest; docs architecture] (completed: 2026-07-22)`
 -   `[done] P1: Asset Reports repair & UX [schema drift fix: business_partners/placed_in_service_date/category.non_depreciable/period join; Quick Stats asset_summary + assets.view auth; created 6 missing report blades; pagination+full-set totals; Excel parity; AssetReportDemoSeeder; AssetReportsTest; factories] (completed: 2026-07-20)`

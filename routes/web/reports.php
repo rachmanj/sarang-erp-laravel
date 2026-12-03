@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\OpenItemsController;
+use App\Http\Controllers\Reports\AgingDocumentsController;
 use App\Http\Controllers\Reports\AssetReportsController;
 use App\Http\Controllers\Reports\DocumentCreationLogsController;
 use App\Http\Controllers\Reports\ReportsController;
@@ -16,6 +17,7 @@ Route::prefix('reports')->group(function () {
     Route::get('/gl-detail', [ReportsController::class, 'glDetail'])->name('reports.gl-detail');
     Route::get('/ar-aging', [ReportsController::class, 'arAging'])->name('reports.ar-aging');
     Route::get('/ap-aging', [ReportsController::class, 'apAging'])->name('reports.ap-aging');
+    Route::get('/aging-documents', [AgingDocumentsController::class, 'index'])->name('reports.aging-documents');
     Route::get('/cash-ledger', [ReportsController::class, 'cashLedger'])->name('reports.cash-ledger');
     Route::get('/withholding-recap', [ReportsController::class, 'withholdingRecap'])->name('reports.withholding-recap');
     Route::get('/ar-balances', [ReportsController::class, 'arBalances'])->name('reports.ar-balances');

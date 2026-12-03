@@ -18,6 +18,7 @@ use App\Models\TaxComplianceLog;
 use App\Models\TaxReport;
 use App\Models\TaxSetting;
 use App\Models\TaxTransaction;
+use App\Services\Aging\AgingQuery;
 use App\Services\Reports\ReportService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -98,32 +99,16 @@ class DashboardDataService
 
     private function fetchOpenPostedInvoicesWithRemaining(string $invoiceTable, string $allocationTable, ?int $companyEntityId): Collection
     {
-        $allocationSub = DB::table($allocationTable)
-            ->select('invoice_id', DB::raw('COALESCE(SUM(amount), 0) as allocated_amount'))
-            ->groupBy('invoice_id');
-
-        $query = DB::table("{$invoiceTable} as inv")
-            ->leftJoinSub($allocationSub, 'alloc', 'alloc.invoice_id', '=', 'inv.id')
-            ->where('inv.closure_status', 'open')
-            ->where('inv.status', 'posted')
-            ->whereRaw('inv.total_amount - COALESCE(alloc.allocated_amount, 0) > 0.005')
-            ->select(
-                'inv.due_date',
-                'inv.date',
-                DB::raw('inv.total_amount - COALESCE(alloc.allocated_amount, 0) as remaining')
-            );
-
-        if ($companyEntityId !== null) {
-            $query->where('inv.company_entity_id', $companyEntityId);
-        }
-
-        return $query->get()->map(static function ($row) {
-            return (object) [
-                'due_date' => $row->due_date,
-                'date' => $row->date,
-                'remaining' => (float) $row->remaining,
-            ];
-        });
+        return app(AgingQuery::class)
+            ->remainingDocuments($invoiceTable, $allocationTable, $companyEntityId)
+            ->get()
+            ->map(static function ($row) {
+                return (object) [
+                    'due_date' => $row->due_date,
+                    'date' => $row->date,
+                    'remaining' => (float) $row->remaining,
+                ];
+            });
     }
 
     private function buildSalesAndProcurementSnapshot(): array
@@ -377,30 +362,20 @@ class DashboardDataService
             'count' => 0,
         ];
 
-        $today = Carbon::today()->startOfDay();
+        $asOf = Carbon::today();
+        $agingQuery = app(AgingQuery::class);
 
         foreach ($documents as $document) {
             $amount = (float) ($document->remaining ?? $document->total_amount ?? 0);
             $buckets['total'] += $amount;
             $buckets['count']++;
 
-            $dueDate = $document->due_date
-                ? Carbon::parse($document->due_date)->startOfDay()
-                : Carbon::parse($document->date)->startOfDay();
-
-            $daysPastDue = $dueDate->diffInDays($today, false);
-
-            if ($daysPastDue <= 0) {
-                $buckets['not_due'] += $amount;
-            } elseif ($daysPastDue <= 30) {
-                $buckets['0_30'] += $amount;
-            } elseif ($daysPastDue <= 60) {
-                $buckets['31_60'] += $amount;
-            } elseif ($daysPastDue <= 90) {
-                $buckets['61_90'] += $amount;
-            } else {
-                $buckets['90_plus'] += $amount;
-            }
+            $bucketKey = $agingQuery->bucketForDate(
+                $document->due_date,
+                (string) $document->date,
+                $asOf,
+            );
+            $buckets[$bucketKey] += $amount;
         }
 
         return $buckets;
