@@ -305,6 +305,8 @@ class BusinessPartner extends Model
 
         $termsMapping = [
             'immediate' => 0,
+            'net_7' => 7,
+            'net_14' => 14,
             'net_15' => 15,
             'net_30' => 30,
             'net_45' => 45,

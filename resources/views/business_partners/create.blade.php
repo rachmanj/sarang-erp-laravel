@@ -263,6 +263,8 @@
                                             <select class="form-control" id="payment_terms"
                                                 name="details[0][field_value]">
                                                 <option value="immediate">Immediate</option>
+                                                <option value="net_7">Net 7 Days</option>
+                                                <option value="net_14">Net 14 Days</option>
                                                 <option value="net_15">Net 15 Days</option>
                                                 <option value="net_30" selected>Net 30 Days</option>
                                                 <option value="net_45">Net 45 Days</option>

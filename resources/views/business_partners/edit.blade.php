@@ -286,6 +286,12 @@
                                                 <option value="immediate"
                                                     {{ $paymentTerms && $paymentTerms->field_value == 'immediate' ? 'selected' : '' }}>
                                                     Immediate</option>
+                                                <option value="net_7"
+                                                    {{ $paymentTerms && $paymentTerms->field_value == 'net_7' ? 'selected' : '' }}>
+                                                    Net 7 Days</option>
+                                                <option value="net_14"
+                                                    {{ $paymentTerms && $paymentTerms->field_value == 'net_14' ? 'selected' : '' }}>
+                                                    Net 14 Days</option>
                                                 <option value="net_15"
                                                     {{ $paymentTerms && $paymentTerms->field_value == 'net_15' ? 'selected' : '' }}>
                                                     Net 15 Days</option>

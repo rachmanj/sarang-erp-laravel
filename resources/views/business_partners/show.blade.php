@@ -475,6 +475,8 @@
                                                             @php
                                                                 $terms = [
                                                                     'immediate' => 'Immediate Payment',
+                                                                    'net_7' => 'Net 7 Days',
+                                                                    'net_14' => 'Net 14 Days',
                                                                     'net_15' => 'Net 15 Days',
                                                                     'net_30' => 'Net 30 Days',
                                                                     'net_45' => 'Net 45 Days',
