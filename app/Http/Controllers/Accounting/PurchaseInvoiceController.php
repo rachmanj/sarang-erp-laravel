@@ -827,7 +827,24 @@ class PurchaseInvoiceController extends Controller
                     $this->postCreditPurchase($invoice);
                 }
 
-                $invoice->update(['status' => 'posted', 'posted_at' => now()]);
+                $postedAttributes = [
+                    'status' => 'posted',
+                    'posted_at' => now(),
+                ];
+
+                if ($invoice->payment_method === 'cash'
+                    && $invoice->is_direct_purchase
+                    && ! $invoice->is_opening_balance) {
+                    $postedAttributes = array_merge($postedAttributes, [
+                        'closure_status' => 'closed',
+                        'closed_at' => now(),
+                        'closed_by_document_type' => 'direct_cash_purchase',
+                        'closed_by_user_id' => auth()->id(),
+                        'closed_by_document_id' => null,
+                    ]);
+                }
+
+                $invoice->forceFill($postedAttributes)->save();
 
                 app(TaxService::class)->syncPostedPurchaseInvoice($invoice->fresh(['lines', 'businessPartner']));
 

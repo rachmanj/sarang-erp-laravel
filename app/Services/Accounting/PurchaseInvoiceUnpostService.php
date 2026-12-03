@@ -33,7 +33,8 @@ class PurchaseInvoiceUnpostService
             $reasons[] = 'Invoice has payment allocations (Rp '.number_format($invoice->total_allocated, 2).')';
         }
 
-        if ($invoice->closure_status === 'closed') {
+        if ($invoice->closure_status === 'closed'
+            && $invoice->closed_by_document_type !== 'direct_cash_purchase') {
             $reasons[] = 'Invoice has been closed';
         }
 
@@ -79,10 +80,22 @@ class PurchaseInvoiceUnpostService
             $this->deletionSupport->deleteTaxTransactions('purchase_invoice', (int) $invoice->id);
         }
 
-        $invoice->update([
+        $unpostAttributes = [
             'status' => 'draft',
             'posted_at' => null,
-        ]);
+        ];
+
+        if ($invoice->closed_by_document_type === 'direct_cash_purchase') {
+            $unpostAttributes = array_merge($unpostAttributes, [
+                'closure_status' => 'open',
+                'closed_at' => null,
+                'closed_by_document_type' => null,
+                'closed_by_document_id' => null,
+                'closed_by_user_id' => null,
+            ]);
+        }
+
+        $invoice->forceFill($unpostAttributes)->save();
     }
 
     /**
