@@ -13,7 +13,7 @@
         .company-header {
             margin-bottom: 20px;
             padding-bottom: 15px;
-            border-bottom: 2px solid #333;
+            border-bottom: 2px solid #000;
         }
 
         .company-logo {
@@ -36,8 +36,8 @@
         }
 
         .company-details {
-            font-size: 11px;
-            color: #666;
+            font-size: 12px;
+            color: #000;
             line-height: 1.4;
         }
 
@@ -54,13 +54,14 @@
 
         th,
         td {
-            border: 1px solid #ddd;
+            border: 1px solid #000;
             padding: 8px;
             text-align: left;
         }
 
         th {
-            background-color: #f2f2f2;
+            background-color: #e6e6e6;
+            font-weight: 700;
         }
 
         .text-right {

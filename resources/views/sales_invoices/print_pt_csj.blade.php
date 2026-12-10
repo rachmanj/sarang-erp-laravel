@@ -5,32 +5,32 @@
     <meta charset="utf-8">
     <title>Sales Invoice {{ $invoice->invoice_no ?? '#' . $invoice->id }}</title>
     <style>
-        body { font-family: Arial, sans-serif; margin: 20px; padding-bottom: 60px; font-size: 11px; }
-        .company-header { margin-bottom: 20px; padding-bottom: 15px; border-bottom: 2px solid #333; }
+        body { font-family: Arial, sans-serif; margin: 20px; padding-bottom: 60px; font-size: 12px; }
+        .company-header { margin-bottom: 20px; padding-bottom: 15px; border-bottom: 2px solid #000; }
         .company-logo { float: left; margin-right: 20px; }
         .company-logo img { height: 60px; max-width: 180px; object-fit: contain; }
         .company-info { overflow: hidden; }
         .company-name { font-size: 18px; font-weight: bold; margin-bottom: 5px; }
-        .company-details { font-size: 10px; color: #444; line-height: 1.5; }
+        .company-details { font-size: 12px; color: #000; line-height: 1.45; }
         .document-section { margin-bottom: 20px; }
         .document-header { display: flex; justify-content: space-between; margin-bottom: 20px; gap: 24px; }
         .invoice-info { min-width: 200px; }
-        .invoice-info .label { font-weight: bold; color: #555; margin-bottom: 2px; }
-        .bill-to-box { border: 1px solid #ccc; padding: 12px; background: #fafafa; min-width: 280px; }
+        .invoice-info .label { font-weight: bold; color: #000; margin-bottom: 2px; }
+        .bill-to-box { border: 1px solid #000; padding: 12px; background: #fff; min-width: 280px; }
         .bill-to-box .title { font-weight: bold; margin-bottom: 8px; font-size: 12px; }
-        .bill-to-box .content { font-size: 11px; line-height: 1.5; }
+        .bill-to-box .content { font-size: 12px; line-height: 1.5; }
         table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
-        th, td { border: 1px solid #ccc; padding: 6px 8px; }
-        th { background: #f5f5f5; font-weight: 600; }
+        th, td { border: 1px solid #000; padding: 6px 8px; }
+        th { background: #e6e6e6; font-weight: 700; }
         .text-right { text-align: right; }
         .totals-section { margin-top: 16px; width: 300px; margin-left: auto; }
-        .totals-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #eee; }
-        .totals-row.total-due { font-weight: bold; font-size: 13px; margin-top: 8px; padding-top: 8px; border-top: 2px solid #333; }
+        .totals-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #999; }
+        .totals-row.total-due { font-weight: bold; font-size: 13px; margin-top: 8px; padding-top: 8px; border-top: 2px solid #000; }
         .signature-block { margin-top: 48px; display: flex; justify-content: flex-end; }
         .signature-box { text-align: center; width: 220px; }
         .signature-line { border-bottom: 1px solid #333; height: 40px; margin-bottom: 6px; }
-        .signature-label { font-size: 10px; color: #555; }
-        .footer-note { margin-top: 24px; padding-top: 12px; border-top: 1px solid #ddd; font-size: 10px; color: #666; line-height: 1.5; }
+        .signature-label { font-size: 11px; color: #000; }
+        .footer-note { margin-top: 24px; padding-top: 12px; border-top: 1px solid #000; font-size: 11px; color: #000; line-height: 1.5; }
         .print-float-btn { position: fixed; bottom: 24px; right: 24px; padding: 12px 24px; background: #007bff; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 16px; }
         @media print { body { margin: 0; padding-bottom: 0; } .no-print { display: none !important; } }
     </style>
@@ -60,8 +60,8 @@
                 <div class="title">Bill To</div>
                 <div class="content">
                     <strong>{{ optional($invoice->businessPartner)->name ?? '—' }}</strong><br>
-                    @if ($invoice->businessPartner && $invoice->businessPartner->code)<span style="color:#666;">Code: {{ $invoice->businessPartner->code }}</span><br>@endif
-                    @if ($invoice->businessPartner && $invoice->businessPartner->tax_id)<span style="color:#666;">Tax ID: {{ $invoice->businessPartner->tax_id }}</span><br>@endif
+                    @if ($invoice->businessPartner && $invoice->businessPartner->code)<span style="color:#000;">Code: {{ $invoice->businessPartner->code }}</span><br>@endif
+                    @if ($invoice->businessPartner && $invoice->businessPartner->tax_id)<span style="color:#000;">Tax ID: {{ $invoice->businessPartner->tax_id }}</span><br>@endif
                     @if ($invoice->businessPartner && $invoice->businessPartner->billingAddress)
                         @php $addr = $invoice->businessPartner->billingAddress; @endphp
                         @if ($addr->address_line_1){{ $addr->address_line_1 }}<br>@endif
