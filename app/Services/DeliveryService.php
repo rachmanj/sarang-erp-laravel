@@ -7,8 +7,10 @@ use App\Models\DeliveryOrderLine;
 use App\Models\DeliveryTracking;
 use App\Models\InventoryItem;
 use App\Models\InventoryTransaction;
+use App\Models\InventoryWarehouseStock;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderLine;
+use App\Models\Warehouse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -530,7 +532,8 @@ class DeliveryService
     {
         $deliveryOrder->loadMissing('lines.inventoryItem');
 
-        $blockers = [];
+        /** @var array<string, array{item: InventoryItem, item_name: string, warehouse_id: int, delta: int}> $requirements */
+        $requirements = [];
 
         foreach ($deliveryOrder->lines as $line) {
             if (! $line->inventory_item_id || ! $line->inventoryItem) {
@@ -551,10 +554,38 @@ class DeliveryService
                 continue;
             }
 
-            $availableStock = (int) $line->inventoryItem->current_stock;
+            $warehouseId = $this->inventoryService->resolveWarehouseId(
+                $line->inventoryItem,
+                $deliveryOrder->warehouse_id
+            );
 
-            if ($availableStock < $delta) {
-                $blockers[] = "Insufficient stock for {$line->item_name}. Available: {$availableStock}, Required: {$delta}.";
+            $key = $line->inventory_item_id.'-'.$warehouseId;
+
+            if (! isset($requirements[$key])) {
+                $requirements[$key] = [
+                    'item' => $line->inventoryItem,
+                    'item_name' => $line->item_name,
+                    'warehouse_id' => $warehouseId,
+                    'delta' => 0,
+                ];
+            }
+
+            $requirements[$key]['delta'] += $delta;
+        }
+
+        $blockers = [];
+
+        foreach ($requirements as $requirement) {
+            $availableStock = (int) (InventoryWarehouseStock::query()
+                ->where('item_id', $requirement['item']->id)
+                ->where('warehouse_id', $requirement['warehouse_id'])
+                ->value('quantity_on_hand') ?? 0);
+
+            if ($availableStock < $requirement['delta']) {
+                $warehouseName = Warehouse::query()->whereKey($requirement['warehouse_id'])->value('name')
+                    ?? '#'.$requirement['warehouse_id'];
+
+                $blockers[] = "Insufficient stock for {$requirement['item_name']} at {$warehouseName}. Available: {$availableStock}, Required: {$requirement['delta']}.";
             }
         }
 

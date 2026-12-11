@@ -5,8 +5,8 @@ namespace Tests\Feature;
 use App\Models\DeliveryOrder;
 use App\Models\DeliveryOrderLine;
 use App\Models\InventoryItem;
-use App\Models\InventoryTransaction;
 use App\Models\ProductCategory;
+use App\Services\InventoryService;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderLine;
 use App\Models\User;
@@ -165,16 +165,16 @@ class DeliveryOrderApprovalUiTest extends TestCase
         $user->givePermissionTo(['sales-orders.view', 'sales-orders.approve']);
         $this->actingAs($user);
 
-        InventoryTransaction::query()->create([
-            'item_id' => $item->id,
-            'warehouse_id' => $deliveryOrder->warehouse_id,
-            'transaction_type' => 'purchase',
-            'quantity' => 10,
-            'unit_cost' => 1000,
-            'total_cost' => 10000,
-            'transaction_date' => now()->toDateString(),
-            'created_by' => $user->id,
-        ]);
+        $this->actingAs($user);
+        app(InventoryService::class)->processPurchaseTransaction(
+            $item->id,
+            10,
+            1000.0,
+            'purchase_invoice',
+            null,
+            'Stock for approval UI test',
+            $deliveryOrder->warehouse_id
+        );
 
         $response = $this->get(route('delivery-orders.show', $deliveryOrder));
 

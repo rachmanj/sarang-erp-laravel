@@ -41,6 +41,7 @@ class BackfillDeliveryOrderInventoryTransactions extends Command
             $shouldReduce = (int) round(max($line->picked_qty, $line->delivered_qty));
             if ($shouldReduce <= 0) {
                 $skipped++;
+
                 continue;
             }
 
@@ -54,12 +55,14 @@ class BackfillDeliveryOrderInventoryTransactions extends Command
             $delta = $shouldReduce - $alreadyReduced;
             if ($delta <= 0) {
                 $skipped++;
+
                 continue;
             }
 
-            if (!$line->inventoryItem) {
+            if (! $line->inventoryItem) {
                 $this->warn("Line {$line->id}: Inventory item not found, skipping");
                 $skipped++;
+
                 continue;
             }
 
@@ -69,8 +72,8 @@ class BackfillDeliveryOrderInventoryTransactions extends Command
                 ?? $do->created_at;
 
             try {
-                if (!$dryRun) {
-                    DB::transaction(function () use ($inventoryService, $line, $delta, $transactionDate, $do) {
+                if (! $dryRun) {
+                    DB::transaction(function () use ($inventoryService, $line, $delta, $do) {
                         $unitCost = $inventoryService->calculateUnitCost($line->inventoryItem);
                         $inventoryService->processSaleTransaction(
                             $line->inventory_item_id,
@@ -79,7 +82,8 @@ class BackfillDeliveryOrderInventoryTransactions extends Command
                             'delivery_order_line',
                             $line->id,
                             "Backfill: Picked/Delivered from DO {$do->do_number} - {$line->item_name}",
-                            $do->warehouse_id
+                            $do->warehouse_id,
+                            false
                         );
                     });
                 }

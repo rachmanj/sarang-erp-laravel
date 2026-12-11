@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\InventoryItem;
 use App\Models\InventoryTransaction;
 use App\Models\InventoryValuation;
+use App\Models\InventoryWarehouseStock;
 use App\Models\Warehouse;
 use App\Services\Accounting\JournalBuilders\InventoryAdjustmentJournalBuilder;
 use App\Services\Accounting\PostingService;
@@ -57,20 +58,37 @@ class InventoryService
         });
     }
 
-    public function processSaleTransaction(int $itemId, int $quantity, float $unitCost, ?string $referenceType = null, ?int $referenceId = null, ?string $notes = null, ?int $warehouseId = null)
+    public function processSaleTransaction(int $itemId, int $quantity, float $unitCost, ?string $referenceType = null, ?int $referenceId = null, ?string $notes = null, ?int $warehouseId = null, bool $enforceWarehouseStock = true)
     {
-        return DB::transaction(function () use ($itemId, $quantity, $unitCost, $referenceType, $referenceId, $notes, $warehouseId) {
+        return DB::transaction(function () use ($itemId, $quantity, $unitCost, $referenceType, $referenceId, $notes, $warehouseId, $enforceWarehouseStock) {
             $item = InventoryItem::query()->whereKey($itemId)->lockForUpdate()->firstOrFail();
+
+            $warehouseId = $this->resolveWarehouseId($item, $warehouseId);
 
             if ($item->current_stock < $quantity) {
                 throw new \Exception("Insufficient stock. Available: {$item->current_stock}, Required: {$quantity}");
             }
 
+            if ($enforceWarehouseStock) {
+                $warehouseStock = InventoryWarehouseStock::query()
+                    ->where('item_id', $itemId)
+                    ->where('warehouse_id', $warehouseId)
+                    ->lockForUpdate()
+                    ->first();
+
+                $warehouseOnHand = (int) ($warehouseStock?->quantity_on_hand ?? 0);
+
+                if ($warehouseOnHand < $quantity) {
+                    $warehouseName = Warehouse::query()->whereKey($warehouseId)->value('name') ?? "#{$warehouseId}";
+                    $itemLabel = $item->code ?: $item->name;
+
+                    throw new \Exception("Insufficient stock at {$warehouseName} for {$itemLabel}. Available: {$warehouseOnHand}, Required: {$quantity}");
+                }
+            }
+
             $this->assertCanConsumeFifoLayers($item, (float) $quantity);
 
             $totalCost = $quantity * $unitCost;
-
-            $warehouseId = $this->resolveWarehouseId($item, $warehouseId);
 
             $transaction = InventoryTransaction::create([
                 'item_id' => $itemId,

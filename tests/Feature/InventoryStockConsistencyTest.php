@@ -428,7 +428,8 @@ class InventoryStockConsistencyTest extends TestCase
             'delivery_order',
             901,
             'Sale with physical stock drift',
-            $warehouse->id
+            $warehouse->id,
+            false
         );
 
         $this->assertInstanceOf(InventoryTransaction::class, $transaction);
