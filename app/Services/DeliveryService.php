@@ -709,7 +709,8 @@ class DeliveryService
                             $line->inventory_item_id,
                             $qtyToRestore,
                             (float) $unitCost,
-                            "DO {$deliveryOrder->do_number} cancelled - stock returned for {$line->item_name}"
+                            "DO {$deliveryOrder->do_number} cancelled - stock returned for {$line->item_name}",
+                            warehouseId: $deliveryOrder->warehouse_id
                         );
                     }
                 }
@@ -770,7 +771,8 @@ class DeliveryService
                             $line->inventory_item_id,
                             $soldQty,
                             (float) $unitCost,
-                            "DO {$deliveryOrder->do_number} reversed — stock restored for {$line->item_name}"
+                            "DO {$deliveryOrder->do_number} reversed — stock restored for {$line->item_name}",
+                            warehouseId: $deliveryOrder->warehouse_id
                         );
                     }
                 }
