@@ -35,6 +35,11 @@ class InventoryWarehouseStock extends Model
         return $this->belongsTo(InventoryItem::class, 'item_id');
     }
 
+    public function inventoryItem(): BelongsTo
+    {
+        return $this->item();
+    }
+
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class, 'warehouse_id');

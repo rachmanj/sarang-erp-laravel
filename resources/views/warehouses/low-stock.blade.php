@@ -71,9 +71,9 @@
                                             @foreach ($lowStockItems as $stock)
                                                 <tr>
                                                     <td>{{ $loop->iteration }}</td>
-                                                    <td><strong>{{ $stock->inventoryItem->code }}</strong></td>
-                                                    <td>{{ $stock->inventoryItem->name }}</td>
-                                                    <td>{{ $stock->inventoryItem->category->name ?? '-' }}</td>
+                                                    <td><strong>{{ $stock->inventoryItem?->code ?? '-' }}</strong></td>
+                                                    <td>{{ $stock->inventoryItem?->name ?? '-' }}</td>
+                                                    <td>{{ $stock->inventoryItem?->category?->name ?? '-' }}</td>
                                                     @if (!$warehouse)
                                                         <td>{{ $stock->warehouse->name }}</td>
                                                     @endif
@@ -98,16 +98,20 @@
                                                     </td>
                                                     <td>
                                                         <div class="btn-group" role="group">
-                                                            <a href="{{ route('inventory-items.show', $stock->inventoryItem->id) }}"
-                                                                class="btn btn-info btn-sm">
-                                                                <i class="fas fa-eye"></i>
-                                                            </a>
-                                                            @can('inventory.update')
-                                                                <a href="{{ route('inventory-items.edit', $stock->inventoryItem->id) }}"
-                                                                    class="btn btn-warning btn-sm">
-                                                                    <i class="fas fa-edit"></i>
+                                                            @if ($stock->inventoryItem)
+                                                                <a href="{{ route('inventory-items.show', $stock->inventoryItem->id) }}"
+                                                                    class="btn btn-info btn-sm">
+                                                                    <i class="fas fa-eye"></i>
                                                                 </a>
-                                                            @endcan
+                                                                @can('inventory.update')
+                                                                    <a href="{{ route('inventory-items.edit', $stock->inventoryItem->id) }}"
+                                                                        class="btn btn-warning btn-sm">
+                                                                        <i class="fas fa-edit"></i>
+                                                                    </a>
+                                                                @endcan
+                                                            @else
+                                                                -
+                                                            @endif
                                                         </div>
                                                     </td>
                                                 </tr>

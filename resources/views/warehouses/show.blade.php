@@ -180,9 +180,9 @@
                                                         <tbody>
                                                             @foreach ($warehouse->warehouseStock->take(10) as $stock)
                                                                 <tr>
-                                                                    <td><strong>{{ $stock->inventoryItem->code }}</strong>
+                                                                    <td><strong>{{ $stock->inventoryItem?->code ?? '-' }}</strong>
                                                                     </td>
-                                                                    <td>{{ $stock->inventoryItem->name }}</td>
+                                                                    <td>{{ $stock->inventoryItem?->name ?? '-' }}</td>
                                                                     <td class="text-right">
                                                                         {{ number_format($stock->quantity_on_hand, 0) }}
                                                                     </td>
