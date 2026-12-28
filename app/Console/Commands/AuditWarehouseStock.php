@@ -4,13 +4,15 @@ namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class AuditWarehouseStock extends Command
 {
     protected $signature = 'inventory:warehouse-stock-audit
                             {--warehouse= : Filter satu gudang (id atau nama, case-insensitive)}
                             {--limit=25 : Jumlah baris per tabel daftar}
-                            {--json : Keluarkan JSON alih-alih tabel}';
+                            {--json : Keluarkan JSON alih-alih tabel}
+                            {--apply : Terapkan sinkronisasi cache ke ledger (menulis ke inventory_warehouse_stock)}';
 
     protected $description = 'Audit saldo stok gudang negatif dan selisih cache vs buku besar (read-only)';
 
@@ -22,6 +24,10 @@ class AuditWarehouseStock extends Command
     {
         if (! $this->resolveWarehouseFilter()) {
             return self::FAILURE;
+        }
+
+        if ($this->option('apply')) {
+            return $this->apply();
         }
 
         $limit = max(1, (int) $this->option('limit'));
@@ -45,6 +51,183 @@ class AuditWarehouseStock extends Command
         $this->renderTables($data);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Sinkronkan cache inventory_warehouse_stock ke ledger per pasangan
+     * (item_id, warehouse_id). Idempoten: jalan kedua menghasilkan 0 perubahan.
+     */
+    private function apply(): int
+    {
+        $before = $this->driftSummary();
+
+        $backupTable = $this->createBackupTable();
+
+        $updated = 0;
+        $inserted = 0;
+
+        DB::transaction(function () use (&$updated, &$inserted): void {
+            foreach ($this->applyPairs() as $pair) {
+                $ledgerQty = (int) $pair->ledger_qty;
+                $cacheQty = (int) $pair->cache_qty;
+                $reserved = (int) $pair->reserved_quantity;
+                $hasCacheRow = $pair->stock_id !== null;
+
+                if ($hasCacheRow) {
+                    if ($cacheQty === $ledgerQty) {
+                        continue;
+                    }
+
+                    DB::table('inventory_warehouse_stock')
+                        ->where('item_id', (int) $pair->item_id)
+                        ->where('warehouse_id', (int) $pair->warehouse_id)
+                        ->update([
+                            'quantity_on_hand' => $ledgerQty,
+                            'available_quantity' => $ledgerQty - $reserved,
+                            'updated_at' => now(),
+                        ]);
+
+                    $updated++;
+                } elseif ($ledgerQty !== 0) {
+                    DB::table('inventory_warehouse_stock')->insert([
+                        'item_id' => (int) $pair->item_id,
+                        'warehouse_id' => (int) $pair->warehouse_id,
+                        'quantity_on_hand' => $ledgerQty,
+                        'reserved_quantity' => 0,
+                        'available_quantity' => $ledgerQty,
+                        'min_stock_level' => 0,
+                        'max_stock_level' => 0,
+                        'reorder_point' => 0,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+
+                    $inserted++;
+                }
+            }
+        });
+
+        $after = $this->driftSummary();
+
+        $data = [
+            'apply' => true,
+            'backup_table' => $backupTable,
+            'before' => [
+                'pairs' => $before['pairs'],
+                'cache_above_ledger' => $before['cache_above_ledger'],
+                'cache_below_ledger' => $before['cache_below_ledger'],
+                'total_abs_gap' => $before['total_abs_gap'],
+            ],
+            'updated_pairs' => $updated,
+            'inserted_rows' => $inserted,
+            'jumlah_selisih' => $after['total_abs_gap'],
+            'after' => [
+                'pairs' => $after['pairs'],
+                'total_abs_gap' => $after['total_abs_gap'],
+            ],
+        ];
+
+        if ((bool) $this->option('json')) {
+            $this->line(json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+
+            return self::SUCCESS;
+        }
+
+        $this->renderApplySummary($data);
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * Snapshot cadangan inventory_warehouse_stock sebelum menulis.
+     */
+    private function createBackupTable(): string
+    {
+        $suffix = now()->format('Ymd_His');
+        $tableName = 'inventory_warehouse_stock_bak_'.$suffix;
+        $attempt = 0;
+
+        while (Schema::hasTable($tableName)) {
+            $attempt++;
+            $tableName = 'inventory_warehouse_stock_bak_'.$suffix.'_'.$attempt;
+
+            if ($attempt > 99) {
+                throw new \RuntimeException("Unable to allocate unique backup table name for suffix {$suffix}");
+            }
+        }
+
+        DB::statement("CREATE TABLE `{$tableName}` AS SELECT * FROM `inventory_warehouse_stock`");
+
+        return $tableName;
+    }
+
+    /**
+     * Pasangan (item_id, warehouse_id) yang muncul di cache atau ledger, lengkap
+     * dengan cache_qty, reserved_quantity, ledger_qty, dan penanda baris cache.
+     *
+     * @return list<object{item_id: int, warehouse_id: int, stock_id: int|null, cache_qty: int, reserved_quantity: int, ledger_qty: int}>
+     */
+    private function applyPairs(): array
+    {
+        $stockFilter = $this->whereFilter('inventory_warehouse_stock.warehouse_id');
+        $txnWhere = $this->ledgerWhereFilter();
+
+        $sql = "SELECT
+                k.item_id,
+                k.warehouse_id,
+                s.id AS stock_id,
+                COALESCE(s.quantity_on_hand, 0) AS cache_qty,
+                COALESCE(s.reserved_quantity, 0) AS reserved_quantity,
+                COALESCE(t.ledger_qty, 0) AS ledger_qty
+            FROM (
+                SELECT item_id, warehouse_id
+                FROM inventory_warehouse_stock
+                WHERE 1 = 1 {$stockFilter}
+                GROUP BY item_id, warehouse_id
+                UNION
+                SELECT item_id, warehouse_id
+                FROM inventory_transactions
+                WHERE {$txnWhere}
+                GROUP BY item_id, warehouse_id
+            ) AS k
+            LEFT JOIN inventory_warehouse_stock s
+                ON s.item_id = k.item_id AND s.warehouse_id = k.warehouse_id
+            LEFT JOIN (
+                SELECT item_id, warehouse_id, SUM(quantity) AS ledger_qty
+                FROM inventory_transactions
+                WHERE {$txnWhere}
+                GROUP BY item_id, warehouse_id
+            ) AS t ON t.item_id = k.item_id AND t.warehouse_id = k.warehouse_id";
+
+        return DB::select($sql);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function renderApplySummary(array $data): void
+    {
+        $this->info('Inventory Warehouse Stock Audit — apply (sync cache ke ledger)');
+
+        if ($this->warehouseFilterLabel !== null) {
+            $this->line("Filter gudang: {$this->warehouseFilterLabel} (id {$this->warehouseId})");
+        }
+
+        $this->newLine();
+        $this->line('Sebelum:');
+        $this->line("  Pasangan cache != ledger : {$data['before']['pairs']}");
+        $this->line("  Total selisih absolut    : {$data['before']['total_abs_gap']}");
+
+        $this->newLine();
+        $this->line("Tabel cadangan: {$data['backup_table']}");
+        $this->line("Jumlah pasangan diubah: {$data['updated_pairs']}");
+        $this->line("Jumlah baris cache baru: {$data['inserted_rows']}");
+
+        $this->newLine();
+        $this->line('Sesudah:');
+        $this->line("  Pasangan cache != ledger : {$data['after']['pairs']}");
+        $this->line("  Total selisih absolut    : {$data['after']['total_abs_gap']}");
+        $this->line("jumlah selisih: {$data['after']['total_abs_gap']}");
     }
 
     private function resolveWarehouseFilter(): bool
