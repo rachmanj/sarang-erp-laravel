@@ -7,7 +7,6 @@ use App\Models\DeliveryOrderLine;
 use App\Models\DeliveryTracking;
 use App\Models\InventoryItem;
 use App\Models\InventoryTransaction;
-use App\Models\InventoryWarehouseStock;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderLine;
 use App\Models\Warehouse;
@@ -576,10 +575,10 @@ class DeliveryService
         $blockers = [];
 
         foreach ($requirements as $requirement) {
-            $availableStock = (int) (InventoryWarehouseStock::query()
-                ->where('item_id', $requirement['item']->id)
-                ->where('warehouse_id', $requirement['warehouse_id'])
-                ->value('quantity_on_hand') ?? 0);
+            $availableStock = $this->inventoryService->ledgerStockOnHand(
+                $requirement['item']->id,
+                $requirement['warehouse_id']
+            );
 
             if ($availableStock < $requirement['delta']) {
                 $warehouseName = Warehouse::query()->whereKey($requirement['warehouse_id'])->value('name')

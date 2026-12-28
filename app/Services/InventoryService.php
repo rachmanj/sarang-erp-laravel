@@ -58,6 +58,18 @@ class InventoryService
         });
     }
 
+    public function ledgerStockOnHand(int $itemId, int $warehouseId): int
+    {
+        return (int) (InventoryTransaction::query()
+            ->where('item_id', $itemId)
+            ->where('warehouse_id', $warehouseId)
+            ->where(function ($query) {
+                $query->whereNull('transfer_status')
+                    ->orWhere('transfer_status', '<>', 'cancelled');
+            })
+            ->sum('quantity') ?? 0);
+    }
+
     public function processSaleTransaction(int $itemId, int $quantity, float $unitCost, ?string $referenceType = null, ?int $referenceId = null, ?string $notes = null, ?int $warehouseId = null, bool $enforceWarehouseStock = true)
     {
         return DB::transaction(function () use ($itemId, $quantity, $unitCost, $referenceType, $referenceId, $notes, $warehouseId, $enforceWarehouseStock) {
@@ -76,13 +88,30 @@ class InventoryService
                     ->lockForUpdate()
                     ->first();
 
-                $warehouseOnHand = (int) ($warehouseStock?->quantity_on_hand ?? 0);
+                $warehouseOnHand = $this->ledgerStockOnHand($itemId, $warehouseId);
 
                 if ($warehouseOnHand < $quantity) {
                     $warehouseName = Warehouse::query()->whereKey($warehouseId)->value('name') ?? "#{$warehouseId}";
                     $itemLabel = $item->code ?: $item->name;
 
                     throw new \Exception("Insufficient stock at {$warehouseName} for {$itemLabel}. Available: {$warehouseOnHand}, Required: {$quantity}");
+                }
+
+                if ($warehouseStock) {
+                    $warehouseStock->quantity_on_hand = $warehouseOnHand;
+                    $warehouseStock->updateAvailableQuantity();
+                    $warehouseStock->save();
+                } else {
+                    InventoryWarehouseStock::query()->create([
+                        'item_id' => $itemId,
+                        'warehouse_id' => $warehouseId,
+                        'quantity_on_hand' => $warehouseOnHand,
+                        'reserved_quantity' => 0,
+                        'available_quantity' => $warehouseOnHand,
+                        'min_stock_level' => 0,
+                        'max_stock_level' => 0,
+                        'reorder_point' => 0,
+                    ]);
                 }
             }
 
