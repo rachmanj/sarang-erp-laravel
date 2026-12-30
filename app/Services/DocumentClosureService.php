@@ -12,11 +12,16 @@ use App\Models\ErpParameter;
 use App\Models\GoodsReceiptPO;
 use App\Models\PurchaseOrder;
 use App\Models\SalesOrder;
+use App\Services\Accounting\DeliveryOrderInvoicingService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class DocumentClosureService
 {
+    public function __construct(
+        private DeliveryOrderInvoicingService $deliveryOrderInvoicingService,
+    ) {}
+
     /**
      * Close a Purchase Order when Goods Receipt is created
      */
@@ -347,24 +352,26 @@ class DocumentClosureService
     public function canCloseDeliveryOrder($doId, $siId)
     {
         $do = DeliveryOrder::with('lines')->findOrFail($doId);
-        $si = SalesInvoice::with(['lines', 'lines.deliveryOrderLine'])->findOrFail($siId);
 
-        $doTotalQty = $do->lines->sum('delivered_qty');
+        $invoicedByLine = $this->deliveryOrderInvoicingService->invoicedQtyByDoLine($do);
 
-        $siQtyForDo = $si->lines->filter(function ($line) use ($doId) {
-            if (! $line->delivery_order_line_id) {
-                return false;
+        if ($invoicedByLine !== [] && $do->lines->isNotEmpty()) {
+            foreach ($do->lines as $line) {
+                $delivered = (float) $line->delivered_qty;
+                $invoiced = $invoicedByLine[$line->id] ?? 0.0;
+                if ($delivered > $invoiced + 0.001) {
+                    return false;
+                }
             }
-            $doLine = $line->deliveryOrderLine;
 
-            return $doLine && (int) $doLine->delivery_order_id === (int) $doId;
-        })->sum('qty');
-
-        if ($siQtyForDo > 0) {
-            return $siQtyForDo >= $doTotalQty;
+            return true;
         }
 
-        return $si->lines->sum('qty') >= $doTotalQty;
+        // Fallback to the legacy total-based comparison for DO lines without a
+        // delivery_order_line_id on the sales invoice.
+        $si = SalesInvoice::with('lines')->findOrFail($siId);
+
+        return $si->lines->sum('qty') >= $do->lines->sum('delivered_qty');
     }
 
     /**

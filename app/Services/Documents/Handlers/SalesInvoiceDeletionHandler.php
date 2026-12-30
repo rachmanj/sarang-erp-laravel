@@ -5,6 +5,7 @@ namespace App\Services\Documents\Handlers;
 use App\Models\Accounting\SalesCreditMemo;
 use App\Models\Accounting\SalesInvoice;
 use App\Models\DeliveryOrder;
+use App\Services\Accounting\DeliveryOrderInvoicingService;
 use App\Services\Accounting\DirectSalesPostingService;
 use App\Services\Documents\DocumentType;
 use App\Services\Documents\Support\DocumentDeletionSupport;
@@ -16,6 +17,7 @@ class SalesInvoiceDeletionHandler extends AbstractDocumentDeletionHandler
     public function __construct(
         DocumentDeletionSupport $support,
         private DirectSalesPostingService $directSalesPostingService,
+        private DeliveryOrderInvoicingService $deliveryOrderInvoicingService,
     ) {
         parent::__construct($support);
     }
@@ -73,8 +75,18 @@ class SalesInvoiceDeletionHandler extends AbstractDocumentDeletionHandler
 
         foreach ($linkedDoIds as $doId) {
             $do = DeliveryOrder::query()->find($doId);
-            if ($do) {
-                $this->support->reopenClosureIfClosedBy($do, 'sales_invoice', $invoiceId);
+            if (! $do) {
+                continue;
+            }
+            $this->support->reopenClosureIfClosedBy($do, 'sales_invoice', $invoiceId);
+            if (($do->closure_status ?? 'open') === 'closed' && $this->deliveryOrderInvoicingService->hasRemaining($do)) {
+                $do->forceFill([
+                    'closure_status' => 'open',
+                    'closed_by_document_type' => null,
+                    'closed_by_document_id' => null,
+                    'closed_at' => null,
+                    'closed_by_user_id' => null,
+                ])->save();
             }
         }
     }

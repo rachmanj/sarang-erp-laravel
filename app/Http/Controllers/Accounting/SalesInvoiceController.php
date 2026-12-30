@@ -16,6 +16,7 @@ use App\Models\SalesOrder;
 use App\Models\SalesOrderLine;
 use App\Models\SalesQuotation;
 use App\Models\User;
+use App\Services\Accounting\DeliveryOrderInvoicingService;
 use App\Services\Accounting\DirectSalesPostingService;
 use App\Services\Accounting\JournalBuilders\SalesInvoiceJournalBuilder;
 use App\Services\Accounting\PostingService;
@@ -49,6 +50,7 @@ class SalesInvoiceController extends Controller
         private CompanyEntityService $companyEntityService,
         private SalesInvoiceJournalBuilder $salesInvoiceJournalBuilder,
         private DirectSalesPostingService $directSalesPostingService,
+        private DeliveryOrderInvoicingService $deliveryOrderInvoicingService,
     ) {
         $this->middleware(['auth']);
         $this->middleware('permission:ar.invoices.view')->only(['index', 'show']);
@@ -82,15 +84,12 @@ class SalesInvoiceController extends Controller
             ->where(function ($q) {
                 $q->whereNull('closure_status')->orWhere('closure_status', '!=', 'closed');
             })
-            ->whereNotExists(function ($q) {
-                $q->select(DB::raw(1))
-                    ->from('delivery_order_sales_invoice')
-                    ->whereColumn('delivery_order_sales_invoice.delivery_order_id', 'delivery_orders.id');
-            })
             ->orderBy('created_at', 'desc')
-            ->limit(50)
             ->with('customer')
-            ->get();
+            ->get()
+            ->filter(fn (DeliveryOrder $do) => $this->deliveryOrderInvoicingService->hasRemaining($do))
+            ->take(50)
+            ->values();
         $fromDo = (bool) $request->query('from_do');
 
         $ids = $request->input('delivery_order_id');
@@ -117,9 +116,9 @@ class SalesInvoiceController extends Controller
                     return redirect()->route('sales-invoices.create')
                         ->with('error', 'Only delivered or completed delivery orders can be converted. DO '.($do->do_number ?? '#'.$do->id).' is not ready.');
                 }
-                if (($do->closure_status ?? 'open') === 'closed') {
+                if (($do->closure_status ?? 'open') === 'closed' || ! $this->deliveryOrderInvoicingService->hasRemaining($do)) {
                     return redirect()->route('sales-invoices.create')
-                        ->with('error', 'Delivery order '.($do->do_number ?? '#'.$do->id).' has already been invoiced.');
+                        ->with('error', 'Delivery order '.($do->do_number ?? '#'.$do->id).' sudah ditagih penuh.');
                 }
             }
 
@@ -131,19 +130,6 @@ class SalesInvoiceController extends Controller
                     return redirect()->route('sales-invoices.create')
                         ->with('error', 'All selected delivery orders must have the same customer and company entity.');
                 }
-            }
-
-            $alreadyInvoiced = DB::table('delivery_order_sales_invoice')
-                ->whereIn('delivery_order_id', $deliveryOrderIds)
-                ->exists();
-            if ($alreadyInvoiced) {
-                $existing = DB::table('delivery_order_sales_invoice')
-                    ->whereIn('delivery_order_id', $deliveryOrderIds)
-                    ->first();
-                $existingSi = SalesInvoice::find($existing->sales_invoice_id);
-
-                return redirect()->route('sales-invoices.create')
-                    ->with('error', 'A Sales Invoice (#'.($existingSi?->invoice_no ?? $existing->sales_invoice_id).') already exists for one or more of these Delivery Orders.');
             }
 
             $deliveryOrder = $deliveryOrders->count() === 1 ? $deliveryOrders->first() : null;
@@ -237,7 +223,12 @@ class SalesInvoiceController extends Controller
         $lines = collect();
         foreach ($deliveryOrders as $deliveryOrder) {
             $salesOrder = $deliveryOrder->salesOrder;
+            $remainingByLine = $this->deliveryOrderInvoicingService->remainingQtyByDoLine($deliveryOrder);
             foreach ($deliveryOrder->lines as $l) {
+                $remainingQty = $remainingByLine[$l->id] ?? 0.0;
+                if ($remainingQty <= 0.001) {
+                    continue;
+                }
                 $accountId = (int) $l->account_id;
                 $accountDisplay = null;
                 if ($l->inventory_item_id && $l->inventoryItem) {
@@ -257,7 +248,7 @@ class SalesInvoiceController extends Controller
                 $soLine = $l->salesOrderLine;
                 $taxCodeId = $l->tax_code_id ?? ($soLine?->tax_code_id);
                 $wtaxRate = $soLine ? (float) ($soLine->wtax_rate ?? 0) : 0;
-                $dqty = (float) $l->delivered_qty;
+                $dqty = $remainingQty;
                 $dprice = (float) $l->unit_price;
                 $linePct = $soLine ? (float) ($soLine->discount_percentage ?? 0) : 0.0;
                 $lineAmtInput = 0.0;
@@ -294,7 +285,7 @@ class SalesInvoiceController extends Controller
                     'account_display' => $accountDisplay,
                     'has_inventory_item' => ! empty($l->inventory_item_id),
                     'description' => $l->description ?? optional($l->inventoryItem)->description ?? $l->item_name,
-                    'qty' => (float) $l->delivered_qty,
+                    'qty' => $remainingQty,
                     'unit_price' => (float) $l->unit_price,
                     'tax_code_id' => $taxCodeId ? (int) $taxCodeId : null,
                     'wtax_rate' => $wtaxRate,
@@ -585,18 +576,12 @@ class SalesInvoiceController extends Controller
         }
 
         if ($deliveryOrders->isNotEmpty()) {
-            $alreadyInvoiced = DB::table('delivery_order_sales_invoice')
-                ->whereIn('delivery_order_id', $deliveryOrderIds)
-                ->exists();
-            if ($alreadyInvoiced) {
-                $existing = DB::table('delivery_order_sales_invoice')
-                    ->whereIn('delivery_order_id', $deliveryOrderIds)
-                    ->first();
-                $existingSi = SalesInvoice::find($existing->sales_invoice_id);
-
-                return redirect()->route('sales-invoices.create')
-                    ->withInput()
-                    ->with('error', 'A Sales Invoice (#'.($existingSi?->invoice_no ?? $existing->sales_invoice_id).') already exists for one or more of these Delivery Orders.');
+            foreach ($deliveryOrders as $do) {
+                if (($do->closure_status ?? 'open') === 'closed' || ! $this->deliveryOrderInvoicingService->hasRemaining($do)) {
+                    return redirect()->route('sales-invoices.create')
+                        ->withInput()
+                        ->with('error', 'Delivery order '.($do->do_number ?? '#'.$do->id).' sudah ditagih penuh.');
+                }
             }
         }
 
@@ -640,7 +625,7 @@ class SalesInvoiceController extends Controller
             ]);
 
             if ($deliveryOrders->isNotEmpty()) {
-                $invoice->deliveryOrders()->attach($deliveryOrders->pluck('id')->all());
+                $invoice->deliveryOrders()->syncWithoutDetaching($deliveryOrders->pluck('id')->all());
                 foreach ($deliveryOrders as $do) {
                     $this->documentRelationshipService->createBaseRelationship(
                         $do,

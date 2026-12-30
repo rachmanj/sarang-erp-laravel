@@ -225,15 +225,18 @@ class DeliveryOrderController extends Controller
         if (! in_array($deliveryOrder->status, ['delivered', 'completed'])) {
             return redirect()->back()->with('error', 'Only delivered or completed delivery orders can be converted to Sales Invoice');
         }
-        if (($deliveryOrder->closure_status ?? 'open') === 'closed') {
-            return redirect()->back()->with('error', 'This delivery order has already been invoiced.');
-        }
-        $existingSi = DB::table('delivery_order_sales_invoice')
-            ->where('delivery_order_id', $deliveryOrder->id)
-            ->first();
-        if ($existingSi) {
-            return redirect()->route('sales-invoices.show', $existingSi->sales_invoice_id)
-                ->with('info', 'A Sales Invoice already exists for this Delivery Order.');
+        if (($deliveryOrder->closure_status ?? 'open') === 'closed'
+            || ! app(\App\Services\Accounting\DeliveryOrderInvoicingService::class)->hasRemaining($deliveryOrder)) {
+            $existingSi = DB::table('delivery_order_sales_invoice')
+                ->where('delivery_order_id', $deliveryOrder->id)
+                ->orderByDesc('sales_invoice_id')
+                ->first();
+            if ($existingSi) {
+                return redirect()->route('sales-invoices.show', $existingSi->sales_invoice_id)
+                    ->with('info', 'This delivery order has already been fully invoiced.');
+            }
+
+            return redirect()->back()->with('error', 'This delivery order has already been fully invoiced.');
         }
 
         return redirect()->route('sales-invoices.create', ['delivery_order_id' => $deliveryOrder->id]);
