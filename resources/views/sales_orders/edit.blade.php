@@ -265,6 +265,14 @@
                                         <div class="row">
                                             <div class="col-md-8">
                                                 <div class="form-group row mb-2">
+                                                    <label class="col-sm-3 col-form-label">Site / Address</label>
+                                                    <div class="col-sm-9">
+                                                        <select name="business_partner_address_id" id="business_partner_address_id" class="form-control form-control-sm mb-1">
+                                                            <option value="">— Custom address —</option>
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <div class="form-group row mb-2">
                                                     <label class="col-sm-3 col-form-label">Address</label>
                                                     <div class="col-sm-9">
                                                         <textarea name="delivery_address" id="delivery_address" class="form-control form-control-sm" rows="3">{{ old('delivery_address', $order->delivery_address) }}</textarea>
@@ -536,8 +544,72 @@
                     $select.val(selectedId || "{{ old('business_partner_project_id', $order->business_partner_project_id) }}").trigger('change');
                 });
             }
+
+            const partnerAddressesUrl = @json(url('business-partners'));
+            const initialAddressId = @json(old('business_partner_address_id', $order->business_partner_address_id));
+
+            function applySelectedAddressOption() {
+                const opt = $('#business_partner_address_id').find('option:selected');
+                if (!opt.val()) {
+                    return;
+                }
+
+                $('#delivery_address').val(opt.data('address') || '');
+                const phone = opt.data('phone');
+                if (phone && !$('#delivery_phone').val()) {
+                    $('#delivery_phone').val(phone);
+                }
+            }
+
+            function matchAddressSelectionByText(addressText) {
+                let matched = false;
+                $('#business_partner_address_id option').each(function() {
+                    if ($(this).data('address') === addressText) {
+                        $('#business_partner_address_id').val($(this).val());
+                        matched = true;
+                        return false;
+                    }
+                });
+
+                if (!matched) {
+                    $('#business_partner_address_id').val('');
+                }
+            }
+
+            function loadPartnerAddresses(bpId, selectedAddressId, addressTextToMatch) {
+                const $select = $('#business_partner_address_id');
+                $select.find('option:not(:first)').remove();
+                if (!bpId) {
+                    return $.Deferred().resolve();
+                }
+
+                return $.get(partnerAddressesUrl + '/' + bpId + '/addresses', function(addresses) {
+                    addresses.forEach(function(address) {
+                        $select.append($('<option>', {
+                            value: address.id,
+                            text: address.label + (address.is_primary ? ' (Primary)' : ''),
+                            'data-address': address.full_address,
+                            'data-phone': address.phone || ''
+                        }));
+                    });
+
+                    if (selectedAddressId) {
+                        $select.val(String(selectedAddressId));
+                    } else if (addressTextToMatch) {
+                        matchAddressSelectionByText(addressTextToMatch);
+                    }
+                });
+            }
+
+            $('#business_partner_address_id').on('change', function() {
+                if ($(this).val()) {
+                    applySelectedAddressOption();
+                }
+            });
+
             $('select[name="business_partner_id"]').on('change', function() {
                 loadCustomerProjects($(this).val());
+                loadPartnerAddresses($(this).val());
                 const opt = $(this).find('option:selected');
                 if (opt.val()) {
                     $('#delivery_address').val(opt.data('address') || '');
@@ -547,6 +619,7 @@
             });
             @if ($order->business_partner_id)
             loadCustomerProjects("{{ $order->business_partner_id }}", "{{ old('business_partner_project_id', $order->business_partner_project_id) }}");
+            loadPartnerAddresses("{{ $order->business_partner_id }}", initialAddressId, initialAddressId ? null : @json(old('delivery_address', $order->delivery_address)));
             @endif
 
             // Currency handling

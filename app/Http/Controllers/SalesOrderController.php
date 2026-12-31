@@ -19,6 +19,7 @@ use App\Services\SalesService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Yajra\DataTables\Facades\DataTables;
 
 class SalesOrderController extends Controller
@@ -198,6 +199,7 @@ class SalesOrderController extends Controller
             'reference_no' => ['nullable', 'string', 'max:100'],
             'expected_delivery_date' => ['nullable', 'date'],
             'business_partner_id' => ['required', 'integer', 'exists:business_partners,id'],
+            'business_partner_address_id' => ['nullable', 'integer', 'exists:business_partner_addresses,id'],
             'business_partner_project_id' => ['nullable', 'integer', 'exists:business_partner_projects,id'],
             'warehouse_id' => ['required', 'integer', 'exists:warehouses,id'],
             'currency_id' => ['required', 'integer', 'exists:currencies,id'],
@@ -231,6 +233,15 @@ class SalesOrderController extends Controller
             'lines.*.discount_amount' => ['nullable', 'numeric', 'min:0'],
             'lines.*.discount_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ]);
+
+        if (! empty($data['business_partner_address_id'])) {
+            $address = \App\Models\BusinessPartnerAddress::find($data['business_partner_address_id']);
+            if (! $address || $address->business_partner_id != $data['business_partner_id']) {
+                throw ValidationException::withMessages([
+                    'business_partner_address_id' => 'The selected address does not belong to the selected customer.',
+                ]);
+            }
+        }
 
         try {
             // Calculate total amount from lines
@@ -336,6 +347,7 @@ class SalesOrderController extends Controller
             'reference_no' => ['nullable', 'string', 'max:100'],
             'expected_delivery_date' => ['nullable', 'date'],
             'business_partner_id' => ['required', 'integer', 'exists:business_partners,id'],
+            'business_partner_address_id' => ['nullable', 'integer', 'exists:business_partner_addresses,id'],
             'business_partner_project_id' => ['nullable', 'integer', 'exists:business_partner_projects,id'],
             'warehouse_id' => ['required', 'integer', 'exists:warehouses,id'],
             'currency_id' => ['required', 'integer', 'exists:currencies,id'],
@@ -369,6 +381,15 @@ class SalesOrderController extends Controller
             'lines.*.discount_amount' => ['nullable', 'numeric', 'min:0'],
             'lines.*.discount_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ]);
+
+        if (! empty($data['business_partner_address_id'])) {
+            $address = \App\Models\BusinessPartnerAddress::find($data['business_partner_address_id']);
+            if (! $address || $address->business_partner_id != $data['business_partner_id']) {
+                throw ValidationException::withMessages([
+                    'business_partner_address_id' => 'The selected address does not belong to the selected customer.',
+                ]);
+            }
+        }
 
         try {
             // Calculate total amount from lines for credit limit check
