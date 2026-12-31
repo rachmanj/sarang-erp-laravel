@@ -10,6 +10,7 @@ class BusinessPartnerAddress extends Model
     protected $fillable = [
         'business_partner_id',
         'address_type',
+        'label',
         'address_line_1',
         'address_line_2',
         'city',
@@ -66,6 +67,15 @@ class BusinessPartnerAddress extends Model
         }
 
         return implode(', ', $parts);
+    }
+
+    public function displayLabel(): string
+    {
+        if (trim($this->label ?? '') !== '') {
+            return $this->label;
+        }
+
+        return ucfirst($this->address_type).' — '.$this->short_address;
     }
 
     public function getShortAddressAttribute()

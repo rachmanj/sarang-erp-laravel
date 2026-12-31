@@ -348,7 +348,7 @@
                                                 class="card {{ $address->is_primary ? 'card-outline card-primary' : '' }} mb-3">
                                                 <div class="card-header">
                                                     <h3 class="card-title">
-                                                        {{ ucfirst($address->address_type) }} Address
+                                                        {{ $address->label ?: ucfirst($address->address_type).' Address' }}
                                                         @if ($address->is_primary)
                                                             <span class="badge badge-primary">Primary</span>
                                                         @endif

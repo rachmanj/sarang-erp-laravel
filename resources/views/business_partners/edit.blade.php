@@ -508,6 +508,15 @@
                 <div class="row">
                     <div class="col-md-6">
                         <div class="form-group">
+                            <label>Site / Label</label>
+                            <input type="text" class="form-control" name="addresses[__INDEX__][label]"
+                                maxlength="100" placeholder="Balikpapan – Graha Indah">
+                        </div>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="form-group">
                             <label>Address Type <span class="text-danger">*</span></label>
                             <select class="form-control address-type" name="addresses[__INDEX__][address_type]" required>
                                 <option value="billing">Billing Address</option>
@@ -705,6 +714,7 @@
                 $('#addresses-container').append(addressHtml);
 
                 $('select[name="addresses[' + index + '][address_type]"]').val(address.address_type);
+                $('input[name="addresses[' + index + '][label]"]').val(address.label || '');
                 $('input[name="addresses[' + index + '][address_line_1]"]').val(address.address_line_1);
                 $('input[name="addresses[' + index + '][address_line_2]"]').val(address.address_line_2 || '');
                 $('input[name="addresses[' + index + '][city]"]').val(address.city);

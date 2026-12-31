@@ -457,6 +457,15 @@
                 <div class="row">
                     <div class="col-md-6">
                         <div class="form-group">
+                            <label>Site / Label</label>
+                            <input type="text" class="form-control" name="addresses[__INDEX__][label]"
+                                maxlength="100" placeholder="Balikpapan – Graha Indah">
+                        </div>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="form-group">
                             <label>Address Type <span class="text-danger">*</span></label>
                             <select class="form-control address-type" name="addresses[__INDEX__][address_type]" required>
                                 <option value="billing">Billing Address</option>

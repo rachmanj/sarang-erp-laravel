@@ -60,6 +60,7 @@ class BusinessPartnerController extends Controller
 
             // Addresses validation
             'addresses' => ['nullable', 'array'],
+            'addresses.*.label' => ['nullable', 'string', 'max:100'],
             'addresses.*.address_type' => ['required_with:addresses', 'in:billing,shipping,registered,warehouse,office'],
             'addresses.*.address_line_1' => ['required_with:addresses', 'string', 'max:255'],
             'addresses.*.address_line_2' => ['nullable', 'string', 'max:255'],
@@ -147,6 +148,7 @@ class BusinessPartnerController extends Controller
 
             // Addresses validation
             'addresses' => ['nullable', 'array'],
+            'addresses.*.label' => ['nullable', 'string', 'max:100'],
             'addresses.*.address_type' => ['required_with:addresses', 'in:billing,shipping,registered,warehouse,office'],
             'addresses.*.address_line_1' => ['required_with:addresses', 'string', 'max:255'],
             'addresses.*.address_line_2' => ['nullable', 'string', 'max:255'],
@@ -463,7 +465,7 @@ class BusinessPartnerController extends Controller
                 'full_address' => $address->full_address,
                 'phone' => $address->phone,
                 'is_primary' => $address->is_primary,
-                'label' => ucfirst($address->address_type).' — '.$address->short_address,
+                'label' => $address->displayLabel(),
             ]);
 
         return response()->json($addresses);

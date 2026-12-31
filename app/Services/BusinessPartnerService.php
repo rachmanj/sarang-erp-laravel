@@ -227,6 +227,7 @@ class BusinessPartnerService
             BusinessPartnerAddress::create([
                 'business_partner_id' => $businessPartner->id,
                 'address_type' => $addressData['address_type'],
+                'label' => isset($addressData['label']) && trim((string) $addressData['label']) !== '' ? $addressData['label'] : null,
                 'address_line_1' => $addressData['address_line_1'],
                 'address_line_2' => $addressData['address_line_2'] ?? null,
                 'city' => $addressData['city'],
